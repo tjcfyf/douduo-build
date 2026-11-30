@@ -1,0 +1,105 @@
+name: Build private DouDuo IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: tjcfyf/DouDuo-ios15
+          token: ${{ secrets.DOUDUO_PAT }}
+          path: src
+
+      - name: Select Xcode
+        working-directory: src
+        run: |
+          ls /Applications | grep -i '^Xcode' || true
+          for x in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.app /Applications/Xcode_26.0.app /Applications/Xcode_16.4.app; do
+            if [ -d "$x" ]; then sudo xcode-select -s "$x"; break; fi
+          done
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen || brew upgrade xcodegen
+          xcodegen --version
+
+      - name: Cache VLCKit
+        uses: actions/cache@v4
+        with:
+          path: src/Vendor/VLCKit/VLCKit-all.xcframework
+          key: vlckit-3.6.0-xcframework
+
+      - name: Fetch VLCKit
+        working-directory: src
+        run: ./scripts/fetch-vlckit.sh
+
+      - name: Generate project
+        working-directory: src
+        run: xcodegen generate
+
+      - name: Build (unsigned, Release)
+        working-directory: src
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project DouDuo.xcodeproj \
+            -scheme DouDuo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            OTHER_SWIFT_FLAGS='$(inherited) -file-prefix-map $(HOME)=~ -debug-prefix-map $(HOME)=~' \
+            2>&1 | tee build.log | tail -n 200
+
+      - name: Build log summary
+        if: always()
+        working-directory: src
+        run: |
+          echo "=== error count: $(grep -c 'error:' build.log || true) ==="
+          grep -E "error:" build.log | sed "s|$GITHUB_WORKSPACE/||g" | sort -u | head -400 || true
+          grep -E "BUILD (SUCCEEDED|FAILED)" build.log | tail -3 || true
+
+      - name: Package unsigned IPA
+        if: success()
+        working-directory: src
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          test -n "$APP"
+          VLC="$APP/Frameworks/MobileVLCKit.framework/MobileVLCKit"
+          if [ -f "$VLC" ]; then
+            xcrun lipo -thin arm64 "$VLC" -output "$VLC.arm64"
+            mv "$VLC.arm64" "$VLC"
+            xcrun strip -S "$VLC" || true
+          fi
+          rm -rf out Payload && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry -9 ../DouDuo-iOS15-unsigned.ipa Payload && cd ..
+          ls -lh DouDuo-iOS15-unsigned.ipa
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" || true
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: src/build.log
+          if-no-files-found: ignore
+
+      - name: Upload IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DouDuo-iOS15-unsigned-ipa
+          path: src/DouDuo-iOS15-unsigned.ipa
+          retention-days: 3
