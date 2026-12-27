@@ -1,0 +1,39 @@
+name: Probe csrf chunks 111
+on:
+  push:
+    branches: [muse-probe-111]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch
+        run: |
+          set -e
+          mkdir -p out
+          cd out
+          for n in 00ichpnult5ug.js 0rbs70tko-pd6.js 3tj80qygmc5qp.js 0050y4yug1a9f.js 02makiyi2umti.js 1v3i2eusn-0vy.js 1dg-n67teq-si.js 41p8scr975gm2.js; do
+            curl -sSL --max-time 30 "https://muse.ai/_next/static/immutable/chunks/$n" -o "$n"
+          done
+          ls -lh
+          python3 - <<'EOF'
+          import glob,re
+          for f in sorted(glob.glob('*.js')):
+              s=open(f,encoding='utf-8',errors='ignore').read()
+              for kw in ['hatch/token','auth/check','csrf','CSRF','X-Hatch','save-account']:
+                  idx=0
+                  while True:
+                      i=s.find(kw,idx)
+                      if i<0: break
+                      print('---',f,kw,'@',i)
+                      print(s[max(0,i-280):i+420])
+                      idx=i+len(kw)
+          EOF
+          cd .. && zip -qry probe111.zip out && ls -lh probe111.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe111
+          path: probe111.zip
+          retention-days: 2
