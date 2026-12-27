@@ -1,0 +1,78 @@
+name: build-muse-web-110
+on:
+  push:
+    branches: [muse-web-110]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          repository: tjcfyf/Muse-iOS-Legacy
+          ref: main
+          token: ${{ secrets.MUSE_HELPER_PAT }}
+          path: muse
+
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i '^Xcode' || true
+          for x in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.app /Applications/Xcode_26.0.app /Applications/Xcode_16.4.app; do
+            if [ -d "$x" ]; then sudo xcode-select -s "$x"; break; fi
+          done
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          curl -sSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp
+          export PATH="/tmp/xcodegen/bin:$PATH"
+          xcodegen --version
+          echo "/tmp/xcodegen/bin" >> $GITHUB_PATH
+
+      - name: Generate and build
+        working-directory: muse
+        run: |
+          set -o pipefail
+          python3 scripts/make_icon.py
+          xcodegen generate
+          xcodebuild build             -project MuseNative.xcodeproj             -scheme Muse             -configuration Release             -sdk iphoneos             -destination 'generic/platform=iOS'             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""             2>&1 | tee /tmp/build.log | tail -n 120
+
+      - name: Package IPA
+        if: success()
+        working-directory: muse
+        run: |
+          set -e
+          APP="build/Build/Products/Release-iphoneos/Muse.app"
+          test -d "$APP"
+          rm -rf out Payload
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -qry -9 ../Muse-Web-iOS15-v1.1.0-test-unsigned.ipa Payload
+          cd ..
+          ls -lh Muse-Web-iOS15-v1.1.0-test-unsigned.ipa
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"
+
+      - name: Upload IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: muse-web-ipa
+          path: muse/Muse-Web-iOS15-v1.1.0-test-unsigned.ipa
+          retention-days: 3
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: /tmp/build.log
+          if-no-files-found: ignore
