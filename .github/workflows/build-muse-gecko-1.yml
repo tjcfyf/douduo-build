@@ -24,9 +24,11 @@ jobs:
           done
           xcodebuild -version
       - name: Rust for iOS
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
+        run: |
+          which rustup || true
+          rustup --version || true
+          rustup target add aarch64-apple-ios
+          cargo --version
       - name: Download official Reynard engine
         run: |
           set -e
