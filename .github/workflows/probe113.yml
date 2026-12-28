@@ -1,0 +1,47 @@
+name: Probe site 113
+on:
+  push:
+    branches: [muse-probe-113]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch
+        run: |
+          set -e
+          mkdir -p out
+          cd out
+          UA='Mozilla/5.0 (iPhone; CPU iPhone OS 15_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Mobile/15E148 Safari/604.1'
+          curl -sSL --max-time 30 -A "$UA" -D index.headers https://muse.ai/ -o index.html
+          echo "index size: $(wc -c < index.html)"
+          python3 - <<'EOF'
+          import re,subprocess,time
+          h=open('index.html',encoding='utf-8',errors='ignore').read()
+          print('0c0 in html:', '0c0hxoamwjsbw' in h)
+          scripts=list(dict.fromkeys(re.findall(r'<script[^>]+src="([^"]+)"',h)))
+          print('script count',len(scripts))
+          for s in scripts[:8]: print('script:',s)
+          for name in ['0c0hxoamwjsbw.js','41exk4nzc19mg.js','133c45dfhnbv-.js','02js37js4mw-b.js']:
+              u='https://muse.ai/_next/static/immutable/chunks/'+name
+              t=time.time()
+              r=subprocess.run(['curl','-sSL','--max-time','20','-w','%{http_code} %{size_download} %{time_total}','-A',UA,u,'-o',name],capture_output=True,text=True)
+              print('FETCH',name,r.stdout,r.stderr[:100],'wall',round(time.time()-t,2))
+              try:
+                  data=open(name,'rb').read().decode('utf-8','ignore')
+                  print('  len',len(data),'static-brace',data.count('static{'),'static {',data.count('static {'),'OrderedDict',data.count('OrderedDict'))
+                  print('  head:',data[:160].replace('\n',' '))
+                  if 'static{' in data or 'static {' in data:
+                      i=data.find('static{')
+                      print('  static ctx:',data[max(0,i-160):i+200])
+              except Exception as e: print('  err',e)
+          open('all_scripts.txt','w').write('\n'.join(scripts))
+          EOF
+          cd .. && zip -qry probe113.zip out && ls -lh probe113.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe113
+          path: probe113.zip
+          retention-days: 2
