@@ -29,7 +29,7 @@ jobs:
           rustup --version || true
           rustup target add aarch64-apple-ios
           cargo --version
-      - name: Download official Reynard engine
+      - name: Download Gecko engine
         run: |
           set -e
           curl -sSL --max-time 300 -o /tmp/Reynard-TrollStore.tipa https://github.com/minh-ton/reynard-browser/releases/download/0.26.1/Reynard-TrollStore.tipa
@@ -55,33 +55,6 @@ jobs:
           cp -R "$APP/Frameworks/GeckoView.framework/Frameworks/default-theme" engine/firefox/toolkit/mozapps/extensions/default-theme
           ls -lh "$DIST/bin" | head -20
           du -sh "$DIST"
-      - name: Patch Gecko cookie bridge
-        working-directory: muse
-        run: python3 tools/gecko/patch_omni.py
-      - name: Cache third-party deps
-        id: deps
-        uses: actions/cache@v4
-        with:
-          path: |
-            muse/browser/Reynard/ThirdParty/idevice/libidevice_ffi.a
-            muse/browser/Reynard/ThirdParty/ZIPFoundation/libZIPFoundation.a
-            muse/browser/Reynard/ThirdParty/ZIPFoundation/ZIPFoundation.swiftmodule
-          key: museg-rdeps-v1
-      - name: Build third-party deps
-        if: steps.deps.outputs.cache-hit != 'true'
-        working-directory: muse
-        run: |
-          chmod +x tools/development/build-deps.sh
-          ./tools/development/build-deps.sh
-      - name: Save third-party deps cache
-        if: always() && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            muse/browser/Reynard/ThirdParty/idevice/libidevice_ffi.a
-            muse/browser/Reynard/ThirdParty/ZIPFoundation/libZIPFoundation.a
-            muse/browser/Reynard/ThirdParty/ZIPFoundation/ZIPFoundation.swiftmodule
-          key: museg-rdeps-v1
       - name: Build app
         working-directory: muse
         run: |
