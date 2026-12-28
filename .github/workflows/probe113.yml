@@ -30,7 +30,7 @@ jobs:
           for name in ['0c0hxoamwjsbw.js','41exk4nzc19mg.js','133c45dfhnbv-.js','02js37js4mw-b.js']:
               u='https://muse.ai/_next/static/immutable/chunks/'+name
               t=time.time()
-              r=subprocess.run(['curl','-sSL','--max-time','20','-w','%{http_code} %{size_download} %{time_total}','-A',UA,u,'-o',name],capture_output=True,text=True)
+              r=subprocess.run(['curl','-sSL','--max-time','20','-w','%{http_code} %{size_download} %{time_total}'u,'-o',name],capture_output=True,text=True)
               print('FETCH',name,r.stdout,r.stderr[:100],'wall',round(time.time()-t,2))
               try:
                   data=open(name,'rb').read().decode('utf-8','ignore')
