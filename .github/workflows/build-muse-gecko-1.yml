@@ -70,6 +70,15 @@ jobs:
         run: |
           chmod +x tools/development/build-deps.sh
           ./tools/development/build-deps.sh
+      - name: Save third-party deps cache
+        if: always() && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            muse/browser/Reynard/ThirdParty/idevice/libidevice_ffi.a
+            muse/browser/Reynard/ThirdParty/ZIPFoundation/libZIPFoundation.a
+            muse/browser/Reynard/ThirdParty/ZIPFoundation/ZIPFoundation.swiftmodule
+          key: museg-rdeps-v1
       - name: Build app
         working-directory: muse
         run: |
