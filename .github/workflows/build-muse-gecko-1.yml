@@ -90,7 +90,9 @@ jobs:
         working-directory: muse
         run: |
           set -e
-          brew install ldid
+          curl -sSL --max-time 60 -o /usr/local/bin/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
+          chmod +x /usr/local/bin/ldid
+          ldid -h >/dev/null 2>&1 || true
           ./tools/release/create-ipa.sh --trollstore
           ls -lh dist/Muse-Gecko-TrollStore.tipa
           mkdir -p /tmp/unz && rm -rf /tmp/unz/*
