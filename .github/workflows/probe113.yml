@@ -15,12 +15,15 @@ jobs:
           mkdir -p out
           cd out
           UA='Mozilla/5.0 (iPhone; CPU iPhone OS 15_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Mobile/15E148 Safari/604.1'
+          export UA
           curl -sSL --max-time 30 -A "$UA" -D index.headers https://muse.ai/ -o index.html
           echo "index size: $(wc -c < index.html)"
           python3 - <<'EOF'
           import re,subprocess,time
           h=open('index.html',encoding='utf-8',errors='ignore').read()
           print('0c0 in html:', '0c0hxoamwjsbw' in h)
+          i=h.find('0c0hxoamwjsbw')
+          if i>=0: print('0c0 ctx:', h[max(0,i-300):i+300])
           scripts=list(dict.fromkeys(re.findall(r'<script[^>]+src="([^"]+)"',h)))
           print('script count',len(scripts))
           for s in scripts[:8]: print('script:',s)
