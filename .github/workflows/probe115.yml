@@ -1,0 +1,39 @@
+name: Probe chunks 115
+on:
+  push:
+    branches: [muse-probe-115]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch
+        run: |
+          set -e
+          mkdir -p out
+          cd out
+          for n in 0rbs70tko-pd6.js 00ichpnult5ug.js 3tj80qygmc5qp.js 0050y4yug1a9f.js 02makiyi2umti.js 41p8scr975gm2.js; do
+            curl -sSL --max-time 25 "https://muse.ai/_next/static/immutable/chunks/$n" -o "$n"
+          done
+          python3 - <<'EOF'
+          import glob,os,re
+          for f in sorted(glob.glob('*.js')):
+              s=open(f,encoding='utf-8',errors='ignore').read()
+              print('FILE',f,len(s))
+              for kw in ['X-Hatch-Waterfall-Id','X-Hatch-Caa','X-Hatch-CSRF','Sec-Fetch','credentials:','fetch(']:
+                  idx=0; c=0
+                  while True:
+                      i=s.find(kw,idx)
+                      if i<0: break
+                      idx=i+len(kw); c+=1
+                      if c<=2:
+                          print(' ',kw,'@',i,':',s[max(0,i-180):i+260].replace('\n',' '))
+          EOF
+          cd .. && zip -qry probe115.zip out && ls -lh probe115.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe115
+          path: probe115.zip
+          retention-days: 2
